@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<title>Gem Hunter Terminal</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{--bg:#07090d;--p1:#0d1117;--p2:#121821;--p3:#1a222e;--line:#1f2937;--line2:#2a3647;
+--fg:#e6edf6;--mut:#8593a6;--dim:#556274;--blue:#3b82f6;--blue2:#60a5fa;--green:#22c55e;--red:#ef4444;--amber:#f59e0b;
+--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--fg);font:13px/1.45 Inter,system-ui,-apple-system,Segoe UI,sans-serif}
+body{min-height:100vh;background:radial-gradient(900px 400px at 80% -10%,#10234a55,transparent),var(--bg)}
+a{color:var(--blue2);text-decoration:none}a:hover{text-decoration:underline}
+.num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.pos{color:var(--green)}.neg{color:var(--red)}.mut{color:var(--mut)}.dim{color:var(--dim)}
+/* top bar */
+header{position:sticky;top:0;z-index:10;display:flex;align-items:center;gap:18px;padding:10px 18px;background:#07090dcc;backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:9px;font-weight:700;letter-spacing:.02em;font-size:14px}
+.logo{width:22px;height:22px;border-radius:6px;background:linear-gradient(135deg,var(--blue),#8b5cf6);display:grid;place-items:center;font-size:12px}
+nav{display:flex;gap:2px;margin-left:8px}
+nav button{background:none;border:0;color:var(--mut);padding:7px 13px;border-radius:7px;font:600 12.5px inherit;cursor:pointer}
+nav button:hover{color:var(--fg);background:var(--p2)}nav button.on{color:#fff;background:var(--p3);box-shadow:inset 0 -2px 0 var(--blue)}
+.live{margin-left:auto;display:flex;align-items:center;gap:7px;color:var(--mut);font-size:12px}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 8px var(--green);animation:pulse 2s infinite}
+.dot.off{background:var(--red);box-shadow:0 0 8px var(--red);animation:none}
+@keyframes pulse{50%{opacity:.35}}
+main{padding:16px 18px 40px;max-width:1500px;margin:0 auto}
+.tab{display:none}.tab.on{display:block}
+/* grid + panels */
+.grid{display:grid;gap:12px;grid-template-columns:repeat(12,1fr)}
+.s12{grid-column:span 12}.s8{grid-column:span 8}.s7{grid-column:span 7}.s6{grid-column:span 6}.s5{grid-column:span 5}.s4{grid-column:span 4}.s3{grid-column:span 3}
+.grid>div>.panel{height:100%}
+.panel{background:linear-gradient(180deg,var(--p2),var(--p1));border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.ph{display:flex;align-items:center;justify-content:space-between;padding:11px 14px;border-bottom:1px solid var(--line);font-size:11px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--mut)}
+.pb{padding:12px 14px}.pb.flush{padding:0}
+.kpi{padding:13px 15px}.kpi .l{font-size:10.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--mut)}
+.kpi .v{font:700 24px var(--mono);margin-top:5px}.kpi .s{font-size:11.5px;color:var(--dim);margin-top:2px}
+.badge{display:inline-block;padding:2px 7px;border-radius:5px;font:600 10.5px var(--mono);background:var(--p3);color:var(--mut)}
+.badge.g{background:#22c55e1f;color:var(--green)}.badge.r{background:#ef44441f;color:var(--red)}.badge.b{background:#3b82f61f;color:var(--blue2)}
+/* tables */
+table{width:100%;border-collapse:collapse}
+th{font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);text-align:left;padding:8px 14px;font-weight:600;border-bottom:1px solid var(--line)}
+td{padding:9px 14px;border-bottom:1px solid #1f293766;white-space:nowrap}
+tr:last-child td{border:0}tbody tr:hover{background:#ffffff06}
+th.r,td.r{text-align:right}
+.coin{display:flex;align-items:center;gap:10px}
+.ava{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font:700 11px var(--mono);color:#fff;flex:none}
+.coin b{display:block;font-size:13px}.coin small{color:var(--dim);font-family:var(--mono);font-size:11px}
+.bar{height:5px;border-radius:3px;background:var(--p3);overflow:hidden;min-width:70px}.bar i{display:block;height:100%;border-radius:3px}
+.empty{padding:26px 14px;text-align:center;color:var(--dim)}
+.scroll{max-height:420px;overflow:auto}
+/* narratives */
+.nar{display:grid;grid-template-columns:90px 1fr auto;gap:10px;align-items:center;padding:6px 0}
+/* forms */
+input[type=text],input[type=number],input[type=password]{width:100%;background:var(--bg);border:1px solid var(--line2);color:var(--fg);border-radius:8px;padding:9px 11px;font:13px var(--mono);outline:0}
+input:focus{border-color:var(--blue);box-shadow:0 0 0 3px #3b82f622}
+button.btn{background:var(--blue);color:#fff;border:0;border-radius:8px;padding:9px 14px;font:600 12.5px inherit;cursor:pointer;white-space:nowrap}
+button.btn:hover{filter:brightness(1.12)}button.btn.sec{background:var(--p3);color:var(--fg);border:1px solid var(--line2)}
+button.btn.x{padding:5px 9px;background:transparent;color:var(--dim);border:1px solid var(--line2)}button.btn.x:hover{color:var(--red);border-color:var(--red)}
+.form{display:flex;gap:8px;padding:12px 14px;border-bottom:1px solid var(--line)}
+.srow{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:9px 14px;border-bottom:1px solid #1f293766}
+.srow:last-child{border:0}.srow label{flex:1;color:var(--fg)}.srow input[type=number]{width:120px;text-align:right}
+.sw{appearance:none;width:38px;height:22px;background:var(--p3);border:1px solid var(--line2);border-radius:11px;position:relative;cursor:pointer;transition:.15s}
+.sw::after{content:"";position:absolute;left:2px;top:2px;width:16px;height:16px;border-radius:50%;background:var(--mut);transition:.15s}
+.sw:checked{background:var(--blue);border-color:var(--blue)}.sw:checked::after{left:18px;background:#fff}
+.savebar{position:sticky;bottom:0;display:flex;justify-content:flex-end;padding:12px 0}
+#msg{position:fixed;top:56px;left:50%;transform:translateX(-50%);background:var(--p3);border:1px solid var(--line2);padding:8px 15px;border-radius:9px;display:none;z-index:50;box-shadow:0 8px 30px #000a}
+svg text{font:10px var(--mono);fill:var(--dim)}
+/* mobile */
+@media(max-width:900px){
+ header{padding:9px 12px;gap:10px;backdrop-filter:none;-webkit-backdrop-filter:none}.brand span.t{display:none}.live span{display:none}
+ nav{position:fixed;left:0;right:0;bottom:0;margin:0;padding:6px 6px calc(6px + env(safe-area-inset-bottom));background:#0a0d13f2;backdrop-filter:blur(12px);border-top:1px solid var(--line);justify-content:space-around;z-index:20}
+ nav button{flex:1;padding:9px 4px;font-size:11.5px}
+ main{padding:12px 10px 84px}
+ .s8,.s7,.s6,.s5,.s4{grid-column:span 12}.s3{grid-column:span 6}
+ .kpi .v{font-size:20px}.hide-m{display:none}
+ td,th{padding:9px 10px}
+}
+</style></head><body>
+<header>
+ <div class="brand"><div class="logo">◆</div><span class="t">GEM HUNTER</span><span class="badge b">TERMINAL</span></div>
+ <nav id="nav">
+  <button data-t="ov" class="on">Обзор</button><button data-t="coins">Монеты</button>
+  <button data-t="wal">Кошельки</button><button data-t="live">Автопокупка</button><button data-t="set">Настройки</button>
+ </nav>
+ <div class="live"><button class="btn sec" id="lang" style="padding:5px 10px" title="Language / Язык">EN</button><i class="dot" id="dot"></i><span id="upd">загрузка…</span></div>
+</header>
+<div id="msg"></div>
+<main>
+ <section class="tab on" id="t_ov"></section>
+ <section class="tab" id="t_coins"></section>
+ <section class="tab" id="t_wal"></section>
+ <section class="tab" id="t_live"></section>
+ <section class="tab" id="t_set"></section>
+</main>
+<script>
+const tg=window.Telegram&&window.Telegram.WebApp;if(tg){tg.ready();tg.expand();try{tg.setHeaderColor('#07090d');tg.setBackgroundColor('#07090d')}catch(e){}}
+const $=id=>document.getElementById(id);
+const EN=[["автопокупка","auto-buy"],["ключ не задан","key not set"],["SOLANA_PRIVATE_KEY не задан","SOLANA_PRIVATE_KEY not set"],["ключ не распознан","key not recognized"],["нужен base58 или JSON-массив байт","base58 or a JSON byte array is required"],["Обзор", "Overview"], ["Монеты", "Coins"], ["Кошельки", "Wallets"], ["Автопокупка по сигналам", "Auto-buy on signals"], ["Автопокупка включена", "Auto-buy enabled"], ["Автопокупка выключена", "Auto-buy disabled"], ["Автопокупка", "Auto-buy"], ["Настройки", "Settings"], ["загрузка…", "loading…"], ["ошибка: ", "error: "], ["ожидание сканера", "waiting for scanner"], ["обновлено ", "updated "], ["Сигналов", "Signals"], ["открыто ", "open "], [" из ", " of "], [" закрытых", " closed"], ["Суммарный PnL", "Total PnL"], ["гипотетический, по цене входа", "hypothetical, at entry price"], ["Лучший / худший", "Best / worst"], ["средний ", "avg "], ["Кумулятивный PnL", "Cumulative PnL"], ["Рынок Solana", "Solana market"], ["Пар в выборке", "Pairs sampled"], ["Объём за 5 мин", "5-min volume"], ["Средняя ликвидность", "Avg liquidity"], ["Состояние рынка", "Market state"], ["Не прогноз и не гарантия прибыли.", "Not a forecast or a guarantee of profit."], ["Сканер ещё не завершил первый проход", "Scanner has not finished its first pass"], ["Нарративы", "Narratives"], [" пар", " pairs"], ["Нет данных", "No data"], ["Топ по объёму", "Top by volume"], ["Найденные монеты", "Found coins"], ["Последние сигналы", "Latest signals"], ["Мои коллы (что я кидаю боту)", "My calls (what I send the bot)"], ["История сигналов", "Signal history"], ["Mint-адрес монеты", "Coin mint address"], ["Добавить", "Add"], ["Пока пусто", "Empty so far"], ["Добавлено в watchlist", "Added to watchlist"], ["Удалено", "Removed"], ["Кошелёк удалён", "Wallet removed"], ["Кошелёк добавлен", "Wallet added"], ["Пользователь добавлен", "User added"], ["Удалён", "Removed"], ["Кошельки девов и смарт-мани", "Dev & smart-money wallets"], ["Поиск по названию или адресу", "Search by name or address"], ["Адрес кошелька", "Wallet address"], ["Название", "Name"], ["Пользователи бота", "Bot users"], ["Получают сигналы и могут пользоваться командами. ID виден по /start.", "They receive signals and can use commands. ID is shown by /start."], ["Без имени", "Unnamed"], ["Имя", "Name"], ["Ничего не найдено", "Nothing found"], ["Фильтры и сканер", "Filters & scanner"], ["Сохранить лимиты", "Save limits"], ["Сохранить", "Save"], ["Сохранено", "Saved"], ["Лимиты сохранены", "Limits saved"], ["ПОДКЛЮЧЁН", "CONNECTED"], ["НЕ ПОДКЛЮЧЁН", "NOT CONNECTED"], ["Токен хранится на сервере бота и не показывается целиком.", "The token is stored on the bot server and is never shown in full."], ["Имя аккаунта Axiom", "Axiom account name"], ["Токен / ключ Axiom", "Axiom token / key"], ["Подключить", "Connect"], ["Отключить", "Disconnect"], ["Axiom сохранён", "Axiom saved"], ["Axiom отключён", "Axiom disconnected"], ["График появится после 2 закрытых сигналов", "Chart appears after 2 closed signals"], ["Пока пусто: пришли боту ссылку или адрес токена", "Empty: send the bot a token link or address"], ["С момента колла", "Since call"], ["Пик", "Peak"], ["Добавлен", "Added"], ["С момента находки", "Since found"], ["Максимум", "Max"], ["Динамика", "Trend"], ["Пока ничего не найдено", "Nothing found yet"], ["Сигналов пока не было", "No signals yet"], ["Монета", "Coin"], ["Статус", "Status"], ["ОТКРЫТ", "OPEN"], ["закрыт", "closed"], ["Счёт создаётся при запуске бота", "The account is created when the bot starts"], ["Реализованный PnL", "Realized PnL"], ["Макс. просадка", "Max drawdown"], [" (сейчас ", " (now "], ["Баланс", "Balance"], ["Позиций", "Positions"], [" откр. / ", " open / "], [" закр. · ", " closed · "], ["Комиссии / частичных фиксаций", "Fees / partial takes"], ["Симуляция по ценам DexScreener, реальное исполнение может быть хуже. Не гарантия прибыли.", "Simulation on DexScreener prices; real execution may be worse. Not a guarantee of profit."], ["ВИРТУАЛЬНО", "VIRTUAL"], ["Данных пока нет, бот только запустился (UNKNOWN)", "No data yet, the bot has just started (UNKNOWN)"], ["Покупка на сигнал, SOL", "Buy per signal, SOL"], ["Проскальзывание, %", "Slippage, %"], ["Приоритетная комиссия, SOL", "Priority fee, SOL"], ["Макс. открытых позиций", "Max open positions"], ["Дневной лимит, SOL", "Daily limit, SOL"], ["НЕТ КЛЮЧА", "NO KEY"], ["Вставь Solana-ключ ниже или добавь SOLANA_PRIVATE_KEY в Variables сервиса.", "Paste a Solana key below or add SOLANA_PRIVATE_KEY in the service Variables."], ["НЕТ RPC", "NO RPC"], ["Нужен SOLANA_RPC_URL или HELIUS_API_KEY.", "SOLANA_RPC_URL or HELIUS_API_KEY is required."], ["Вложено", "Spent"], ["Получено", "Received"], ["ОТКРЫТА", "OPEN"], ["ЗАКРЫТА", "CLOSED"], ["Реальных сделок ещё не было", "No real trades yet"], ["ВКЛ", "ON"], ["ВЫКЛ", "OFF"], ["Сегодня потрачено", "Spent today"], ["лимит ", "limit "], ["Позиции", "Positions"], ["закрыто ", "closed "], ["кошелёк не подключён", "wallet not connected"], ["Управление", "Controls"], ["Реальные деньги: свопы мем-токенов могут не пройти, дать худшую цену или токен окажется honeypot. Не гарантия прибыли. Держи на кошельке только сумму, которую готов потерять.", "Real money: meme-token swaps can fail, fill at a worse price, or the token may be a honeypot. Not a guarantee of profit. Keep only an amount you can afford to lose in the wallet."], ["Реальные сделки", "Real trades"], ["Включить реальные покупки за SOL по каждому новому сигналу?", "Enable real SOL purchases on every new signal?"], ["Solana-ключ кошелька", "Solana wallet key"], ["Ключ сохранён на сервере бота и не показывается. Используй отдельный кошелёк только под бота.", "The key is stored on the bot server and is never shown. Use a separate wallet just for the bot."], ["Приватный ключ (base58 или JSON)", "Private key (base58 or JSON)"], ["Сохранить ключ", "Save key"], ["Удалить ключ", "Remove key"], ["Ключ сохранён", "Key saved"], ["Ключ удалён", "Key removed"], ["Ключ взят из переменной SOLANA_PRIVATE_KEY", "Key comes from the SOLANA_PRIVATE_KEY variable"], ["Кошелёк: ", "Wallet: "], ["Ошибка: ", "Error: "]].sort((a,b)=>b[0].length-a[0].length);
+let LANG=localStorage.getItem('lang')||'ru',LAST=null;const ORIG=new WeakMap();
+const tr=t=>{if(LANG!=='en')return t;for(const[r,e]of EN)t=t.split(r).join(e);return t};
+function applyLang(){
+  document.documentElement.lang=LANG;
+  const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);let n;
+  while(n=w.nextNode()){if(n.parentNode.tagName==='SCRIPT')continue;if(!ORIG.has(n))ORIG.set(n,n.data);const o=ORIG.get(n),v=tr(o);if(n.data!==v)n.data=v}
+  document.querySelectorAll('input[placeholder]').forEach(i=>{if(!i.dataset.ph)i.dataset.ph=i.placeholder;i.placeholder=tr(i.dataset.ph)});
+  $('lang').textContent=LANG==='en'?'RU':'EN'}
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pc=x=>(x>=0?'+':'')+Number(x||0).toFixed(1)+'%';
+const cls=x=>x>=0?'pos':'neg';
+const usd=x=>{x=Number(x||0);return x>=1e6?'$'+(x/1e6).toFixed(2)+'M':x>=1e3?'$'+(x/1e3).toFixed(1)+'K':'$'+Math.round(x)}
+function toast(t){if(!t)return;const m=$('msg');m.textContent=tr(t);m.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>m.style.display='none',2200)}
+async function api(path,body){
+  const r=await fetch(path,{method:body?'POST':'GET',headers:{'X-Init-Data':tg?tg.initData:'','Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
+  const j=await r.json();if(!r.ok)throw new Error(j.error||r.status);return j}
+const hue=s=>{let h=0;for(const c of String(s))h=(h*31+c.charCodeAt(0))%360;return h};
+const ava=(sym)=>`<div class="ava" style="background:linear-gradient(135deg,hsl(${hue(sym)} 70% 45%),hsl(${(hue(sym)+50)%360} 70% 35%))">${esc(String(sym||'?').slice(0,2).toUpperCase())}</div>`;
+const coin=(t)=>`<div class="coin">${ava(t.symbol)}<div><b><a href="${esc(t.url)}" target="_blank" rel="noopener">${esc(t.name)}</a></b><small>$${esc(t.symbol)}</small></div></div>`;
+const bar=(v,max,c)=>`<div class="bar"><i style="width:${Math.max(2,Math.min(100,Math.abs(v)/(max||1)*100))}%;background:${c}"></i></div>`;
+const panel=(title,body,extra='',cl='')=>`<div class="panel ${cl}"><div class="ph"><span>${title}</span>${extra}</div>${body}</div>`;
+const kpi=(l,v,s,c='')=>`<div class="panel kpi s3"><div class="l">${l}</div><div class="v ${c}">${v}</div><div class="s">${s}</div></div>`;
+
+function chart(v){
+  if(!v||v.length<2)return '<div class="empty">График появится после 2 закрытых сигналов</div>';
+  const w=700,h=190,pl=34,pb=16,mn=Math.min(0,...v),mx=Math.max(0,...v),r=(mx-mn)||1;
+  const X=i=>pl+i/(v.length-1)*(w-pl-6),Y=y=>8+(h-pb-8)*(1-(y-mn)/r);
+  const pts=v.map((y,i)=>[X(i),Y(y)]),line=pts.map(p=>p[0].toFixed(1)+','+p[1].toFixed(1)).join(' ');
+  const up=v[v.length-1]>=0,c=up?'#22c55e':'#ef4444',z=Y(0);
+  const area=`${pts[0][0]},${z} ${line} ${pts[pts.length-1][0]},${z}`;
+  const grid=[mn,(mn+mx)/2,mx].map(g=>`<line x1="${pl}" x2="${w}" y1="${Y(g)}" y2="${Y(g)}" stroke="#1f2937"/><text x="0" y="${Y(g)+3}">${g.toFixed(0)}%</text>`).join('');
+  return `<svg viewBox="0 0 ${w} ${h}" width="100%" height="200" preserveAspectRatio="none">
+  <defs><linearGradient id="gr" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${c}" stop-opacity=".35"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></linearGradient></defs>
+  ${grid}<line x1="${pl}" x2="${w}" y1="${z}" y2="${z}" stroke="#3b4a60" stroke-dasharray="4"/>
+  <polygon points="${area}" fill="url(#gr)"/><polyline points="${line}" fill="none" stroke="${c}" stroke-width="2" stroke-linejoin="round"/>
+  <circle cx="${pts[pts.length-1][0]}" cy="${pts[pts.length-1][1]}" r="3.5" fill="${c}"/></svg>`}
+
+function callsTable(list){
+  if(!list.length)return '<div class="empty">Пока пусто: пришли боту ссылку или адрес токена</div>';
+  return `<div class="scroll"><table><thead><tr><th>Монета</th><th class="r">С момента колла</th><th class="r">Пик</th><th class="r hide-m">Добавлен</th><th></th></tr></thead><tbody>`+
+  list.map(t=>`<tr><td>${coin(t)}</td><td class="r num ${cls(t.pct)}">${pc(t.pct)}</td><td class="r num pos">${pc(t.peak_pct)}</td><td class="r hide-m dim">${esc((t.added||'').slice(0,16).replace('T',' '))}</td><td class="r"><button class="btn x" data-m="${esc(t.mint)}">✕</button></td></tr>`).join('')+`</tbody></table></div>`}
+function trackedTable(list,limit){
+  list=[...list].sort((a,b)=>b.pct-a.pct).slice(0,limit||999);
+  if(!list.length)return '<div class="empty">Пока ничего не найдено</div>';
+  const mx=Math.max(...list.map(t=>Math.abs(t.max_pct||t.pct)),1);
+  return `<div class="scroll"><table><thead><tr><th>Монета</th><th class="r">С момента находки</th><th class="r hide-m">Максимум</th><th class="hide-m">Динамика</th></tr></thead><tbody>`+
+  list.map(t=>`<tr><td>${coin(t)}</td><td class="r num ${cls(t.pct)}">${pc(t.pct)}</td><td class="r num hide-m pos">${pc(t.max_pct)}</td><td class="hide-m">${bar(t.pct,mx,t.pct>=0?'var(--green)':'var(--red)')}</td></tr>`).join('')+`</tbody></table></div>`}
+
+function tradesTable(list,limit){
+  list=list.slice(0,limit||999);
+  if(!list.length)return '<div class="empty">Сигналов пока не было</div>';
+  return `<div class="scroll"><table><thead><tr><th>Монета</th><th>Статус</th><th class="r hide-m">Unified</th><th class="r">PnL</th></tr></thead><tbody>`+
+  list.map(t=>`<tr><td>${coin(t)}</td><td>${t.status==='open'?'<span class="badge b">ОТКРЫТ</span>':`<span class="badge ${t.pct>=0?'g':'r'}">${esc(t.reason||'закрыт')}</span>`}</td><td class="r num hide-m">${t.unified==null?'UNKNOWN':t.unified+'/100'}</td><td class="r num ${cls(t.pct)}">${pc(t.pct)}</td></tr>`).join('')+`</tbody></table></div>`}
+
+const sd=x=>(x>=0?'+$':'-$')+Math.abs(Number(x||0)).toFixed(2);
+function paperPanel(p){
+  if(!p)return panel('Paper Trading 2.0','<div class="empty">Счёт создаётся при запуске бота</div>');
+  const row=(l,v,c='')=>`<div class="srow" style="padding:6px 0"><span class="mut">${l}</span><b class="num ${c}">${v}</b></div>`;
+  return panel('Paper Trading 2.0',`<div class="pb">
+   ${row('Баланс','$'+p.equity.toFixed(2)+' ('+pc(p.pnl_pct)+')',cls(p.pnl_usd))}
+   ${row('Реализованный PnL',sd(p.realized_usd),cls(p.realized_usd))}
+   ${row('Макс. просадка',p.max_dd.toFixed(1)+'% (сейчас '+p.dd_now.toFixed(1)+'%)',p.max_dd>20?'neg':'')}
+   ${row('Позиций',p.open+' откр. / '+p.closed+' закр. · Win Rate '+p.win_rate+'%')}
+   ${row('Комиссии / частичных фиксаций','$'+p.fees.toFixed(2)+' / '+p.partials)}
+   <div class="dim" style="margin-top:6px;font-size:11.5px">Симуляция по ценам DexScreener, реальное исполнение может быть хуже. Не гарантия прибыли.</div></div>`,
+   `<span class="badge b">ВИРТУАЛЬНО</span>`)}
+function healthPanel(h){
+  if(!h)return panel('Data Quality','<div class="empty">Нет данных</div>');
+  const b={OK:'g',DEGRADED:'',DOWN:'r',UNKNOWN:''}, rows=[...h.sources,...h.loops];
+  return panel('Data Quality',rows.length?`<table><tbody>`+rows.map(r=>`<tr><td>${esc(r.name)}</td><td><span class="badge ${b[r.status]||''}">${esc(r.status)}</span></td><td class="mut hide-m">${esc(r.note)}</td></tr>`).join('')+`</tbody></table>`:'<div class="empty">Данных пока нет, бот только запустился (UNKNOWN)</div>',
+   `<span class="badge ${b[h.status]||''}">${esc(h.status)}</span>`)}
+function overview(s){
+  const st=s.stats,mk=s.market,nar=(mk.narratives&&mk.narratives.length?mk.narratives:(mk.words||[]).map(w=>({word:w,count:0,volume:0})));
+  const nmx=Math.max(...nar.map(n=>n.volume||n.count||1),1);
+  $('t_ov').innerHTML=`<div class="grid">
+  ${kpi('Сигналов',st.signals,`открыто ${st.open}`)}
+  ${kpi('Win Rate',st.win_rate+'%',`${st.wins} из ${st.closed} закрытых`,st.win_rate>=50?'pos':st.closed?'neg':'')}
+  ${kpi('Суммарный PnL',pc(st.total_pnl),'гипотетический, по цене входа',cls(st.total_pnl))}
+  ${kpi('Лучший / худший',`<span class="pos">${pc(st.best)}</span> <span class="dim" style="font-size:14px">/</span> <span class="neg">${pc(st.worst)}</span>`,`средний ${pc(st.avg_pnl)}`)}
+  <div class="s8">${panel('Кумулятивный PnL',`<div class="pb">${chart(st.curve)}</div>`,`<span class="badge ${st.total_pnl>=0?'g':'r'}">${pc(st.total_pnl)}</span>`)}</div>
+  <div class="s4">${panel('Рынок Solana',mk.updated?`<div class="pb">
+    <div class="srow" style="padding:6px 0"><span class="mut">Пар в выборке</span><b class="num">${mk.pools}</b></div>
+    <div class="srow" style="padding:6px 0"><span class="mut">Объём за 5 мин</span><b class="num">${usd(mk.volume_m5)}</b></div>
+    <div class="srow" style="padding:6px 0"><span class="mut">Средняя ликвидность</span><b class="num">${usd(mk.avg_liq)}</b></div>
+    <div class="srow" style="padding:6px 0"><span class="mut">Состояние рынка</span><b class="${mk.state&&mk.state.status==='BULLISH'?'pos':mk.state&&mk.state.status==='BEARISH'?'neg':''}">${esc(mk.state?mk.state.status:'UNKNOWN')}</b></div>
+    <div class="dim" style="font-size:11.5px">${mk.state?esc((mk.state.notes||[]).join('; ')):''}. Не прогноз и не гарантия прибыли.</div></div>`:'<div class="empty">Сканер ещё не завершил первый проход</div>')}</div>
+  <div class="s6">${panel('Нарративы',nar.length?`<div class="pb">`+nar.map(n=>`<div class="nar"><b>${esc(n.word)}</b>${bar(n.volume||n.count,nmx,'linear-gradient(90deg,var(--blue),#8b5cf6)')}<span class="num mut">${n.count?n.count+' пар':''}${n.volume?' · '+usd(n.volume):''}</span></div>`).join('')+`</div>`:'<div class="empty">Нет данных</div>')}</div>
+  <div class="s6">${panel('Топ по объёму',mk.top&&mk.top.length?`<table><tbody>`+mk.top.map(t=>`<tr><td>${coin({name:t.name,symbol:t.symbol,url:t.url||'#'})}</td><td class="r num">${usd(t.volume)}</td></tr>`).join('')+`</tbody></table>`:'<div class="empty">Нет данных</div>')}</div>
+  <div class="s6">${paperPanel(s.paper)}</div>
+  <div class="s6">${healthPanel(s.health)}</div>
+  <div class="s7">${panel('Найденные монеты',trackedTable(s.tracked,8),`<span class="badge">${s.tracked.length}</span>`)}</div>
+  <div class="s5">${panel('Последние сигналы',tradesTable(s.trades,8))}</div>
+  </div>`;
+  $('upd').textContent=mk.updated?'обновлено '+new Date(mk.updated).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit',second:'2-digit'}):'ожидание сканера';
+  $('dot').className='dot'+(mk.updated?'':' off');
+}
+
+function coins(s){
+  $('t_coins').innerHTML=`<div class="grid">
+  <div class="s12">${panel('Мои коллы (что я кидаю боту)',callsTable(s.calls||[]),`<span class="badge">${(s.calls||[]).length}</span>`)}</div>
+  <div class="s7">${panel('Найденные монеты',trackedTable(s.tracked),`<span class="badge">${s.tracked.length}</span>`)}</div>
+  <div class="s5">${panel('Watchlist',`<div class="form"><input type="text" id="wt_mint" placeholder="Mint-адрес монеты"><button class="btn" id="wt_add">Добавить</button></div>`+
+   (s.watch.length?`<table><tbody>`+s.watch.map(w=>`<tr><td>${coin(w)}</td><td class="r num ${cls(w.pct)}">${pc(w.pct)}</td><td class="r"><button class="btn x" data-m="${esc(w.mint)}">✕</button></td></tr>`).join('')+`</tbody></table>`:'<div class="empty">Пока пусто</div>'),`<span class="badge">${s.watch.length}</span>`)}</div>
+  <div class="s12">${panel('История сигналов',tradesTable(s.trades))}</div></div>`;
+  $('wt_add').onclick=()=>run(()=>api('/api/watch',{mint:$('wt_mint').value}),'Добавлено в watchlist');
+  document.querySelectorAll('#t_coins [data-m]').forEach(b=>b.onclick=()=>run(()=>api('/api/watch',{mint:b.dataset.m,remove:true}),'Удалено'));
+}
+
+function wallets(s){
+  $('t_wal').innerHTML=`<div class="grid">
+  <div class="s7">${panel('Кошельки девов и смарт-мани',`<div class="form"><input type="text" id="w_find" placeholder="Поиск по названию или адресу"></div>
+   <div class="form"><input type="text" id="w_addr" placeholder="Адрес кошелька"><input type="text" id="w_name" placeholder="Название"><button class="btn" id="w_add">Добавить</button></div>
+   <div class="scroll" id="w_list" style="max-height:520px"></div>`,`<span class="badge">${s.wallets.length}</span>`)}</div>
+  <div class="s5">${panel('Пользователи бота',`<div class="pb mut" style="padding-bottom:4px">Получают сигналы и могут пользоваться командами. ID виден по /start.</div>`+
+   (s.users.length?`<table><tbody>`+s.users.map(u=>`<tr><td>${esc(u.label||'Без имени')}<br><small class="dim num">${esc(u.id)}</small></td><td class="r"><button class="btn x" data-u="${esc(u.id)}">✕</button></td></tr>`).join('')+`</tbody></table>`:'')+
+   `<div class="form"><input type="text" id="u_id" inputmode="numeric" placeholder="Telegram ID"><input type="text" id="u_label" placeholder="Имя"><button class="btn" id="u_add">+</button></div>`,`<span class="badge">${s.users.length}</span>`)}</div></div>`;
+  const draw=()=>{const q=$('w_find').value.trim().toLowerCase();
+    const l=s.wallets.filter(w=>!q||w.name.toLowerCase().includes(q)||w.address.toLowerCase().includes(q));
+    $('w_list').innerHTML=l.length?`<table><tbody>`+l.map(w=>`<tr><td><b>${esc(w.name)}</b></td><td class="num dim">${esc(w.address.slice(0,6))}…${esc(w.address.slice(-4))}</td><td class="r"><a href="https://solscan.io/account/${esc(w.address)}" target="_blank" rel="noopener">solscan</a></td><td class="r"><button class="btn x" data-w="${esc(w.address)}">✕</button></td></tr>`).join('')+`</tbody></table>`:'<div class="empty">Ничего не найдено</div>';
+    document.querySelectorAll('#w_list [data-w]').forEach(b=>b.onclick=()=>run(()=>api('/api/wallets',{address:b.dataset.w,remove:true}),'Кошелёк удалён'))};
+  draw();$('w_find').oninput=draw;
+  $('w_add').onclick=()=>run(()=>api('/api/wallets',{address:$('w_addr').value,name:$('w_name').value}),'Кошелёк добавлен');
+  if(!OWN){$('u_add').closest('.s5').remove()}else{
+  $('u_add').onclick=()=>run(()=>api('/api/users',{id:$('u_id').value,label:$('u_label').value}),'Пользователь добавлен');
+  document.querySelectorAll('#t_wal [data-u]').forEach(b=>b.onclick=()=>run(()=>api('/api/users',{id:b.dataset.u,remove:true}),'Удалён'));}
+}
+
+function settings(s){
+  const a=s.axiom;
+  $('t_set').innerHTML=`<div class="grid">
+  <div class="s7">${panel('Фильтры и сканер',Object.entries(s.specs).map(([k,v])=>`<div class="srow"><label for="${k}">${esc(v.label)}</label>`+
+    (v.type==='bool'?`<input class="sw" type="checkbox" id="${k}" ${s.settings[k]?'checked':''}>`:`<input type="number" inputmode="decimal" id="${k}" value="${s.settings[k]}" min="${v.min}" max="${v.max}" step="any">`)+`</div>`).join('')+
+    `<div class="pb" style="text-align:right"><button class="btn" id="save">Сохранить</button></div>`)}</div>
+  <div class="s5">${panel('Axiom',`<div class="pb mut">${a.connected?'<span class="badge g">ПОДКЛЮЧЁН</span>':'<span class="badge r">НЕ ПОДКЛЮЧЁН</span>'} Токен хранится на сервере бота и не показывается целиком.</div>
+   <div class="form" style="border:0;padding-top:0"><input type="text" id="ax_user" placeholder="Имя аккаунта Axiom" value="${esc(a.username)}"></div>
+   <div class="form" style="border:0;padding-top:0"><input type="password" id="ax_token" placeholder="${a.token?esc(a.token):'Токен / ключ Axiom'}" autocomplete="off"></div>
+   <div class="form" style="border:0;padding-top:0"><button class="btn" id="ax_save">Подключить</button><button class="btn sec" id="ax_off">Отключить</button></div>`)}</div></div>`;
+  $('save').onclick=()=>{const out={};document.querySelectorAll('#t_set .srow input').forEach(i=>out[i.id]=i.type==='checkbox'?i.checked:parseFloat(i.value));run(()=>api('/api/settings',{settings:out}),'Сохранено')};
+  if(!OWN){$('ax_save').closest('.s5').remove()}else{
+  $('ax_save').onclick=()=>run(()=>api('/api/axiom',{username:$('ax_user').value,token:$('ax_token').value}),'Axiom сохранён');
+  $('ax_off').onclick=()=>run(()=>api('/api/axiom',{disconnect:true}),'Axiom отключён');}
+}
+
+const LIVE_LBL={buy_sol:'Покупка на сигнал, SOL',slippage_pct:'Проскальзывание, %',priority_sol:'Приоритетная комиссия, SOL',max_open:'Макс. открытых позиций',daily_limit_sol:'Дневной лимит, SOL'};
+function live(s){
+  const l=s.live,c=l.cfg,sol=x=>Number(x||0).toFixed(4);
+  const warn=!l.configured?`<div class="pb"><span class="badge r">НЕТ КЛЮЧА</span> ${esc(l.key_error)}. Вставь Solana-ключ ниже или добавь SOLANA_PRIVATE_KEY в Variables сервиса.</div>`:(!l.rpc?'<div class="pb"><span class="badge r">НЕТ RPC</span> Нужен SOLANA_RPC_URL или HELIUS_API_KEY.</div>':'');
+  const pos=l.positions.length?`<div class="scroll"><table><thead><tr><th>Монета</th><th>Статус</th><th class="r">Вложено</th><th class="r">Получено</th><th class="r">PnL, SOL</th><th class="r hide-m">Tx</th></tr></thead><tbody>`+
+    l.positions.map(p=>`<tr><td>${coin(p)}</td><td>${p.status==='open'?'<span class="badge b">ОТКРЫТА</span>':'<span class="badge">ЗАКРЫТА</span>'}</td><td class="r num">${sol(p.spent_sol)}</td><td class="r num">${sol(p.got_sol)}</td><td class="r num ${p.pnl_sol==null?'mut':cls(p.pnl_sol)}">${p.pnl_sol==null?'—':(p.pnl_sol>=0?'+':'')+sol(p.pnl_sol)}</td><td class="r hide-m">${p.sig?`<a href="https://solscan.io/tx/${esc(p.sig)}" target="_blank" rel="noopener">solscan</a>`:''}</td></tr>`).join('')+`</tbody></table></div>`:'<div class="empty">Реальных сделок ещё не было</div>';
+  $('t_live').innerHTML=`<div class="grid">
+  ${kpi('Статус',l.enabled?'ВКЛ':'ВЫКЛ','автопокупка',l.enabled?'pos':'neg')}
+  ${kpi('Баланс',l.balance==null?'—':sol(l.balance)+' SOL',l.address?esc(l.address.slice(0,6))+'…'+esc(l.address.slice(-4)):'кошелёк не подключён')}
+  ${kpi('Сегодня потрачено',sol(l.spent_today),`лимит ${c.daily_limit_sol} SOL`)}
+  ${kpi('Позиции',l.open,`закрыто ${l.closed}, PnL ${(l.realized_sol>=0?'+':'')+sol(l.realized_sol)} SOL`,l.realized_sol>=0?'':'neg')}
+  <div class="s5">${panel('Управление',warn+`<div class="srow"><label for="lv_on">Автопокупка по сигналам</label><input class="sw" type="checkbox" id="lv_on" ${l.enabled?'checked':''} ${l.configured&&l.rpc?'':'disabled'}></div>`+
+    Object.keys(l.limits).map(k=>`<div class="srow"><label for="lv_${k}">${esc(LIVE_LBL[k]||k)}</label><input type="number" inputmode="decimal" id="lv_${k}" value="${c[k]}" min="${l.limits[k][0]}" max="${l.limits[k][1]}" step="any"></div>`).join('')+
+    `<div class="pb" style="text-align:right"><button class="btn" id="lv_save">Сохранить лимиты</button></div>
+     <div class="pb dim">Реальные деньги: свопы мем-токенов могут не пройти, дать худшую цену или токен окажется honeypot. Не гарантия прибыли. Держи на кошельке только сумму, которую готов потерять.</div>`)}</div>
+  <div class="s7">${panel('Solana-ключ кошелька',`<div class="pb mut">${l.configured?'<span class="badge g">OK</span> Кошелёк: <span class="num">'+esc(l.address)+'</span>':'<span class="badge r">НЕТ КЛЮЧА</span>'} Ключ сохранён на сервере бота и не показывается. Используй отдельный кошелёк только под бота.${l.key_source==='env'?' Ключ взят из переменной SOLANA_PRIVATE_KEY':''}</div>
+   <div class="form" style="border:0;padding-top:0"><input type="password" id="lv_key" placeholder="Приватный ключ (base58 или JSON)" autocomplete="off"></div>
+   <div class="form" style="border:0;padding-top:0"><button class="btn" id="lv_key_save">Сохранить ключ</button>${l.key_source==='panel'?'<button class="btn sec" id="lv_key_del">Удалить ключ</button>':''}</div>`)}
+  <div style="height:12px"></div>${panel('Реальные сделки',pos,`<span class="badge">${l.positions.length}</span>`)}</div></div>`;
+  $('lv_on').onchange=e=>{const on=e.target.checked;if(on&&!confirm(tr('Включить реальные покупки за SOL по каждому новому сигналу?'))){e.target.checked=false;return}
+    run(()=>api('/api/live',{enabled:on}),on?'Автопокупка включена':'Автопокупка выключена')};
+  $('lv_key_save').onclick=()=>run(()=>api('/api/live',{key:$('lv_key').value}),'Ключ сохранён');
+  if($('lv_key_del'))$('lv_key_del').onclick=()=>run(()=>api('/api/live',{clear_key:true}),'Ключ удалён');
+  $('lv_save').onclick=()=>{const o={};Object.keys(l.limits).forEach(k=>o[k]=parseFloat($('lv_'+k).value));run(()=>api('/api/live',{set:o}),'Лимиты сохранены')};
+}
+
+const busy=()=>{const a=document.activeElement;return a&&a.tagName==='INPUT'||[...document.querySelectorAll('main input[type=text],main input[type=password]')].some(i=>i.value)};
+let LANGT=0,OWN=true;
+function render(s,all){LAST=s;OWN=s.role==='owner';document.querySelector('#nav [data-t=live]').style.display=OWN?'':'none';if(s.role==='owner'&&s.lang&&s.lang!==LANG&&Date.now()-LANGT>30000){LANG=s.lang;localStorage.setItem('lang',LANG)}overview(s);if(all||!busy()){coins(s);wallets(s);settings(s);if(OWN)live(s)}applyLang()}
+async function run(fn,ok){try{render(await fn(),true);toast(ok)}catch(e){toast('Ошибка: '+e.message)}}
+document.querySelectorAll('#nav button').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('#nav button').forEach(x=>x.classList.toggle('on',x===b));
+  document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('on',t.id==='t_'+b.dataset.t));scrollTo(0,0)});
+const load=all=>api('/api/state').then(s=>render(s,all)).catch(e=>{$('upd').textContent=tr('ошибка: ')+e.message;$('dot').className='dot off'});
+$('lang').onclick=()=>{LANGT=Date.now();LANG=LANG==='en'?'ru':'en';localStorage.setItem('lang',LANG);if(OWN)api('/api/lang',{lang:LANG}).catch(()=>{});ORIG.has&&0;if(LAST)render(LAST,true);else applyLang()};
+applyLang();load(true);setInterval(()=>load(false),20000);
+</script></body></html>

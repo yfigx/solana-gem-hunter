@@ -1,0 +1,15 @@
+.env
+.venv/
+__pycache__/
+*.pyc
+
+/settings.json
+__pycache__/
+.env
+data/
+*.db
+*.db-wal
+*.db-shm
+__pycache__/
+.venv/
+.agent-sessions/
