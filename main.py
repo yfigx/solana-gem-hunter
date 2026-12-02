@@ -2323,6 +2323,19 @@ async def pnl_mint(message: Message) -> str | None:
             return max(calls, key=lambda mw: mw[1].get("added") or "")[0]
     return None
 
+def pnl_art_path(cat: str) -> str | None:
+    """Случайный арт из pnl_images/<cat>/ (иначе из любой категории)."""
+    import random
+    exts = (".jpg", ".jpeg", ".png", ".webp")
+    def listing(d: str) -> list:
+        try:
+            return [os.path.join(d, f) for f in os.listdir(d) if f.lower().endswith(exts)]
+        except OSError:
+            return []
+    pool = listing(os.path.join(PNL_IMAGES_DIR, cat)) or [p for c, _ in [(n, 0) for _, n in PNL_CATEGORIES]
+                                                          for p in listing(os.path.join(PNL_IMAGES_DIR, c))]
+    return random.choice(pool) if pool else None
+
 @dp.message(Command("pnl"))
 async def pnl_command(message: Message):
     uid = message.chat.id
@@ -2350,7 +2363,18 @@ async def pnl_command(message: Message):
                f"Сейчас: <b>{fmt_pct_x(last / rec['p0'])}</b>\n"
                f"Максимум: <b>{fmt_pct_x(peak / rec['p0'])}</b>\n"
                f"{called}{age}")
-    img = await pnl_random_image(pnl_category((last / rec["p0"] - 1) * 100))
+    pct = (last / rec["p0"] - 1) * 100
+    cat = pnl_category(pct)
+    try:
+        import pnl_card
+        card = pnl_card.render(rec["name"], rec["symbol"], pct, cat,
+                               f"Called at {fmt_usd_short(rec['mc0'])}" if rec["mc0"] else "", age, pnl_art_path(cat))
+        cap = f"<b>{rec['name']} (${rec['symbol']})</b>\nМаксимум: <b>{fmt_pct_x(peak / rec['p0'])}</b>"
+        await message.answer_photo(BufferedInputFile(card, filename="pnl.jpg"), caption=cap, parse_mode="HTML")
+        return
+    except Exception as exc:
+        log.warning("PnL карточка не нарисована: %s", exc)
+    img = await pnl_random_image(cat)
     if img:
         await message.answer_photo(BufferedInputFile(img, filename="pnl.jpg"), caption=caption, parse_mode="HTML")
     else:

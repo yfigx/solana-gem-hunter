@@ -2,3 +2,4 @@ aiogram>=3.13,<4
 aiohttp>=3.10,<4
 python-dotenv>=1.0,<2
 solders>=0.21,<1
+Pillow>=10,<12
