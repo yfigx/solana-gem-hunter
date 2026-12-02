@@ -2248,14 +2248,29 @@ async def _pinterest_image(url: str) -> bytes | None:
     async with http.get(m.group(1), headers=_BROWSER_UA, timeout=aiohttp.ClientTimeout(total=20)) as r:
         return await r.read() if r.status == 200 else None
 
-async def pnl_random_image() -> bytes | None:
+PNL_CATEGORIES = [(100, "0-99"), (200, "100-199"), (500, "200-499"), (1000, "500-999"), (float("inf"), "1000+")]
+
+def pnl_category(pct: float) -> str:
+    """Категория карточки по текущему PnL в %: 0-99 (в т.ч. минус), 100-199, 200-499, 500-999, 1000+."""
+    return next(name for top, name in PNL_CATEGORIES if pct < top)
+
+async def pnl_random_image(cat: str = "") -> bytes | None:
+    """Карточка из категории: папка pnl_images/<cat>/ и PNL_PINTEREST_<CAT> (напр. PNL_PINTEREST_100_199).
+    Если в категории пусто, берём общий пул (pnl_images/*, PNL_PINTEREST)."""
     import random
-    pool = [("pin", u) for u in PNL_PINTEREST]
-    try:
-        pool += [("file", os.path.join(PNL_IMAGES_DIR, f)) for f in os.listdir(PNL_IMAGES_DIR)
-                 if f.lower().endswith((".jpg", ".jpeg", ".png", ".webp"))]
-    except OSError:
-        pass
+    exts = (".jpg", ".jpeg", ".png", ".webp")
+    def files(d: str) -> list:
+        try:
+            return [("file", os.path.join(d, f)) for f in os.listdir(d) if f.lower().endswith(exts)]
+        except OSError:
+            return []
+    pool: list = []
+    if cat:
+        key = "PNL_PINTEREST_" + cat.replace("+", "").replace("-", "_")
+        pool = [("pin", u.strip()) for u in os.getenv(key, "").split(",") if u.strip()]
+        pool += files(os.path.join(PNL_IMAGES_DIR, cat))
+    if not pool:
+        pool = [("pin", u) for u in PNL_PINTEREST] + files(PNL_IMAGES_DIR)
     random.shuffle(pool)
     for kind, ref in pool[:4]:
         try:
@@ -2269,8 +2284,10 @@ async def pnl_random_image() -> bytes | None:
             log.warning("PnL картинка %s недоступна: %s", ref, exc)
     return None
 
-def fmt_x(x: float) -> str:
-    return f"{x:.1f}X" if x >= 1 else f"{x:.2f}X"
+def fmt_pct_x(x: float) -> str:
+    """Множитель цены -> процент к цене колла: 3.5 -> +250%, 0.88 -> -12%."""
+    p = (x - 1) * 100
+    return f"{p:+,.0f}%" if abs(p) >= 10 else f"{p:+.1f}%"
 
 def fmt_usd_short(v: float) -> str:
     return f"${v / 1e6:.1f}M" if v >= 1e6 else f"${v / 1e3:.1f}K" if v >= 1e3 else f"${v:.0f}"
@@ -2330,10 +2347,10 @@ async def pnl_command(message: Message):
         age = "?"
     called = f"Called at {fmt_usd_short(rec['mc0'])} · " if rec["mc0"] else ""
     caption = (f"<b>{rec['name']} (${rec['symbol']})</b>\n"
-               f"Сейчас: <b>{fmt_x(last / rec['p0'])}</b>\n"
-               f"Максимум: <b>{fmt_x(peak / rec['p0'])}</b>\n"
+               f"Сейчас: <b>{fmt_pct_x(last / rec['p0'])}</b>\n"
+               f"Максимум: <b>{fmt_pct_x(peak / rec['p0'])}</b>\n"
                f"{called}{age}")
-    img = await pnl_random_image()
+    img = await pnl_random_image(pnl_category((last / rec["p0"] - 1) * 100))
     if img:
         await message.answer_photo(BufferedInputFile(img, filename="pnl.jpg"), caption=caption, parse_mode="HTML")
     else:
