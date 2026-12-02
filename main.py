@@ -1937,7 +1937,8 @@ async def add_watch(mint: str, call: bool = False, uid: Any = None) -> dict:
     W[mint] = {"name": base.get("name", "?"), "symbol": base.get("symbol", "?"), "price0": price,
                    "last": price, "liq": number((dex.get("liquidity") or {}).get("usd")), "url": dex.get("url") or f"https://dexscreener.com/solana/{mint}",
                    "added": datetime.now(timezone.utc).isoformat()}
-    W[mint].update(peak=price, peak_at=W[mint]["added"], call=call)
+    W[mint].update(peak=price, peak_at=W[mint]["added"], call=call,
+                   mc0=number(dex.get("marketCap")) or number(dex.get("fdv")))
     save_trades()
     return W[mint]
 
@@ -2223,6 +2224,121 @@ async def check_command(message: Message):
         return
     await message.answer(await full_analysis(mint), parse_mode="HTML", disable_web_page_preview=True)
 
+# --- /pnl: картинка и иксы с момента колла ---
+PNL_IMAGES_DIR = os.getenv("PNL_IMAGES_DIR", "pnl_images")
+PNL_PINTEREST = [u.strip() for u in os.getenv("PNL_PINTEREST", "").split(",") if u.strip()]
+_BROWSER_UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36"}
+
+async def _pinterest_image(url: str) -> bytes | None:
+    """Пин (pinterest.com/pin/<id>) -> og:image. Для страницы доски берём случайный пин из её HTML, если он там есть."""
+    import random
+    async def fetch(u: str) -> str:
+        async with http.get(u, headers=_BROWSER_UA, timeout=aiohttp.ClientTimeout(total=15)) as r:
+            return await r.text() if r.status == 200 else ""
+    html = await fetch(url)
+    if "/pin/" not in url:
+        ids = sorted(set(re.findall(r"/pin/(\d+)", html)))
+        if not ids:
+            return None
+        html = await fetch(f"https://www.pinterest.com/pin/{random.choice(ids)}/")
+    m = re.search(r'<meta[^>]+content="(https://i\.pinimg\.com/[^"]+)"[^>]+og:image"', html) or \
+        re.search(r'og:image"[^>]+content="(https://i\.pinimg\.com/[^"]+)"', html)
+    if not m:
+        return None
+    async with http.get(m.group(1), headers=_BROWSER_UA, timeout=aiohttp.ClientTimeout(total=20)) as r:
+        return await r.read() if r.status == 200 else None
+
+async def pnl_random_image() -> bytes | None:
+    import random
+    pool = [("pin", u) for u in PNL_PINTEREST]
+    try:
+        pool += [("file", os.path.join(PNL_IMAGES_DIR, f)) for f in os.listdir(PNL_IMAGES_DIR)
+                 if f.lower().endswith((".jpg", ".jpeg", ".png", ".webp"))]
+    except OSError:
+        pass
+    random.shuffle(pool)
+    for kind, ref in pool[:4]:
+        try:
+            if kind == "file":
+                with open(ref, "rb") as f:
+                    return f.read()
+            img = await _pinterest_image(ref)
+            if img:
+                return img
+        except Exception as exc:
+            log.warning("PnL картинка %s недоступна: %s", ref, exc)
+    return None
+
+def fmt_x(x: float) -> str:
+    return f"{x:.1f}X" if x >= 1 else f"{x:.2f}X"
+
+def fmt_usd_short(v: float) -> str:
+    return f"${v / 1e6:.1f}M" if v >= 1e6 else f"${v / 1e3:.1f}K" if v >= 1e3 else f"${v:.0f}"
+
+def pnl_record(mint: str, uid: Any) -> dict | None:
+    """Колл по токену: из watchlist (ссылка в чате) или из сигналов бота."""
+    w = wl(uid).get(mint) or wl(OWNER_CHAT_ID).get(mint)
+    if w and number(w.get("price0")):
+        return {"name": w["name"], "symbol": w["symbol"], "p0": number(w["price0"]), "peak": number(w.get("peak")),
+                "at": w.get("added"), "mc0": number(w.get("mc0"))}
+    for t in reversed(TRADES):
+        if t.get("mint") == mint and number(t.get("entry")):
+            p0 = number(t["entry"])
+            return {"name": t["name"], "symbol": t["symbol"], "p0": p0, "peak": p0 * (1 + number(t.get("max_pct")) / 100),
+                    "at": t.get("found_at"), "mc0": 0.0}
+    return None
+
+async def pnl_mint(message: Message) -> str | None:
+    parts = (message.text or "").split()
+    texts = [parts[1]] if len(parts) > 1 else []
+    r = message.reply_to_message
+    if r:
+        texts.append(r.text or r.caption or "")
+        texts += [e.url for e in (r.entities or r.caption_entities or []) if getattr(e, "url", None)]
+    for text in texts:
+        for cand in extract_candidates(text):
+            mint = await resolve_mint(cand)
+            if mint:
+                return mint
+    if not r:  # без ответа: последний колл
+        calls = [(m, w) for m, w in wl(message.chat.id).items() if w.get("call")]
+        if calls:
+            return max(calls, key=lambda mw: mw[1].get("added") or "")[0]
+    return None
+
+@dp.message(Command("pnl"))
+async def pnl_command(message: Message):
+    uid = message.chat.id
+    if not (is_allowed(uid) or (message.from_user and is_allowed(message.from_user.id))):
+        return
+    mint = await pnl_mint(message)
+    if not mint:
+        await message.answer("Ответь /pnl на сообщение с токеном (адрес или ссылка) или напиши /pnl &lt;mint&gt;.", parse_mode="HTML")
+        return
+    rec = pnl_record(mint, uid)
+    if not rec:
+        await message.answer("Не помню колл по этому токену. Пришли ссылку или адрес в чат, и я начну считать с этого момента.")
+        return
+    price = await current_price(mint)
+    last = price or rec["p0"]
+    peak = max(rec["peak"], last, rec["p0"])
+    try:
+        secs = (datetime.now(timezone.utc) - datetime.fromisoformat(rec["at"])).total_seconds()
+        age = f"{int(secs // 86400)}d {int(secs % 86400 // 3600)}h" if secs >= 86400 else \
+              f"{int(secs // 3600)}h {int(secs % 3600 // 60)}m" if secs >= 3600 else f"{int(secs // 60)}m {int(secs % 60)}s"
+    except Exception:
+        age = "?"
+    called = f"Called at {fmt_usd_short(rec['mc0'])} · " if rec["mc0"] else ""
+    caption = (f"<b>{rec['name']} (${rec['symbol']})</b>\n"
+               f"Сейчас: <b>{fmt_x(last / rec['p0'])}</b>\n"
+               f"Максимум: <b>{fmt_x(peak / rec['p0'])}</b>\n"
+               f"{called}{age}")
+    img = await pnl_random_image()
+    if img:
+        await message.answer_photo(BufferedInputFile(img, filename="pnl.jpg"), caption=caption, parse_mode="HTML")
+    else:
+        await message.answer(caption, parse_mode="HTML")
+
 @dp.message(Command("smart"))
 async def smart_command(message: Message):
     if not is_allowed(message.chat.id):
@@ -2350,6 +2466,7 @@ COMMANDS: list[tuple[str, str, str]] = [
     ("stats", "История сигналов, Win Rate, PnL", "итоги по закрытым сигналам: сколько выиграно, средний и общий результат"),
     ("market", "Обзор рынка новых пар Solana", "объём и ликвидность по последним просканированным парам, топ пар"),
     ("narratives", "Трендовые слова среди новых пар", "какие темы (AI, pepe, trump и т.д.) чаще встречаются в новых парах"),
+    ("pnl", "PnL колла: ответом на сообщение с токеном", "ответь /pnl на сообщение с токеном (или /pnl <mint>): пришлю случайную картинку и сколько иксов с момента колла и максимум"),
     ("check", "Полный анализ токена: /check <mint>", "разбор любого токена: снайперы, возможность продажи, ликвидность, смарт-мани, история дева, объём, пробой, миграции. UNKNOWN значит данных недостаточно, а не «безопасно»"),
     ("smart", "Smart Money: кошельки и кандидаты", "результативность отслеживаемых кошельков и кандидаты, рано покупавшие токены с TP1"),
     ("paper", "Paper Trading 2.0: виртуальный счёт", "виртуальная торговля сигналами с комиссиями, проскальзыванием, частичной фиксацией, PnL и просадкой; /paper reset сбрасывает счёт (владелец)"),
